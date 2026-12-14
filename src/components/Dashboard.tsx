@@ -77,6 +77,7 @@ export function Dashboard({ initialUser }: DashboardProps) {
   // Column Header & Date Range Filters
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
   const [dateRangeFilters, setDateRangeFilters] = useState<Record<string, { from: string; to: string }>>({});
+  const [multiFilters, setMultiFilters] = useState<Record<string, string[]>>({});
 
   // Pagination state: Default to 50 rows per page so browser DOM node count stays low (~900 nodes), preventing Chrome freeze!
   const [page, setPage] = useState<number>(1);
@@ -113,6 +114,9 @@ export function Dashboard({ initialUser }: DashboardProps) {
       // Append column header text & dropdown filters
       Object.entries(columnFilters).forEach(([k, v]) => {
         if (v && v.trim()) params.append(k, v.trim());
+      });
+      Object.entries(multiFilters).forEach(([k, vals]) => {
+        (vals || []).forEach((v) => params.append(`${k}__in`, v));
       });
 
       // Append date range filters
@@ -159,12 +163,12 @@ export function Dashboard({ initialUser }: DashboardProps) {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, search, statusFilter, transporterFilter, mismatchOnly, columnFilters, dateRangeFilters, deliveries.length]);
+  }, [page, limit, search, statusFilter, transporterFilter, mismatchOnly, columnFilters, multiFilters, dateRangeFilters, deliveries.length]);
 
   // Fetch data on state change
   useEffect(() => {
     fetchDeliveries();
-  }, [search, statusFilter, transporterFilter, mismatchOnly, page, limit, columnFilters, dateRangeFilters, fetchDeliveries]);
+  }, [search, statusFilter, transporterFilter, mismatchOnly, page, limit, columnFilters, multiFilters, dateRangeFilters, fetchDeliveries]);
 
   // Live Continuous Auto-Sync: Runs on page load, every 10s, and when tab comes into focus!
   useEffect(() => {
@@ -291,6 +295,7 @@ export function Dashboard({ initialUser }: DashboardProps) {
           activeUser={activeUser}
           onRefreshData={fetchDeliveries}
           onColumnFiltersChange={setColumnFilters}
+          onMultiFiltersChange={setMultiFilters}
           onDateRangeFiltersChange={setDateRangeFilters}
           serverUniqueColumnValues={serverUniqueColumnValues}
         />

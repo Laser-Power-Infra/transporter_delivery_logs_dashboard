@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { Delivery, MismatchDetail, User } from '@/types';
 import { Search, Filter, AlertTriangle, CheckCircle2, Truck, Clock, ArrowUpDown, ChevronLeft, ChevronRight, Tag, ShieldAlert, Check, Loader2, X, SlidersHorizontal, Calendar, Download } from 'lucide-react';
 import { exportDeliveriesToExcel } from '@/lib/exportExcel';
+import { createPortal } from 'react-dom';
 
 interface DeliveryTableProps {
   deliveries: Delivery[];
@@ -37,6 +38,7 @@ interface DeliveryTableProps {
   onServerLimitChange?: (limit: number) => void;
 
   onColumnFiltersChange?: (filters: Record<string, string>) => void;
+  onMultiFiltersChange?: (filters: Record<string, string[]>) => void;
   onDateRangeFiltersChange?: (ranges: Record<string, { from: string; to: string }>) => void;
   serverUniqueColumnValues?: Record<string, Array<{ val: string; count: number }>>;
 }
@@ -235,6 +237,188 @@ DebouncedDateRangeInput.displayName = 'DebouncedDateRangeInput';
 
 // True when the signed-in user is a read-only (VIEWER) account: inline editing is disabled.
 // The server rejects writes from such accounts regardless; this only keeps the UI honest.
+
+// Multi-select header filter: checkbox list with search, select-all and clear
+const MultiSelectHeaderFilter = React.memo<{
+  label: string;
+  options: Array<{ val: string; count: number }>;
+  selected: string[];
+  onChange: (vals: string[]) => void;
+}>(({ label, options, selected, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  // Keep selected values visible even if they are not in the current option list
+  const allOptions = useMemo(() => {
+    const known = new Set(options.map((o) => o.val));
+    const missing = selected.filter((v) => !known.has(v)).map((val) => ({ val, count: 0 }));
+    return [...missing, ...options];
+  }, [options, selected]);
+
+  const visibleOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allOptions;
+    return allOptions.filter((o) => o.val.toLowerCase().includes(q));
+  }, [allOptions, query]);
+
+  const openPopover = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) {
+      const width = 260;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      setPos({ top: r.bottom + 4, left });
+    }
+    setQuery('');
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (popRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onScroll = (e: Event) => {
+      if (popRef.current && e.target instanceof Node && popRef.current.contains(e.target)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const toggle = (val: string) => {
+    if (selectedSet.has(val)) onChange(selected.filter((v) => v !== val));
+    else onChange([...selected, val]);
+  };
+
+  const selectAllVisible = () => {
+    const next = new Set(selected);
+    visibleOptions.forEach((o) => next.add(o.val));
+    onChange(Array.from(next));
+  };
+
+  const hasSel = selected.length > 0;
+  const buttonText = !hasSel
+    ? `All ${label} (${options.length})`
+    : selected.length === 1
+      ? selected[0]
+      : `${selected.length} selected`;
+
+  return (
+    <div className="relative">
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) setOpen(false);
+          else openPopover();
+        }}
+        className={`w-full flex items-center justify-between gap-1 pl-2 pr-1.5 py-1 text-[11px] font-semibold bg-white border rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 transition text-left ${
+          hasSel ? 'border-indigo-500 bg-indigo-50 text-indigo-950 font-bold shadow-2xs' : 'border-slate-300 text-slate-700'
+        }`}
+        title={hasSel ? selected.join(', ') : `Filter ${label} (multiple selection)`}
+      >
+        <span className="truncate max-w-[150px]">{buttonText}</span>
+        <span className="flex items-center gap-0.5 flex-shrink-0">
+          {hasSel && (
+            <span
+              role="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange([]);
+              }}
+              className="text-slate-400 hover:text-rose-600 p-0.5"
+              title="Clear selection"
+            >
+              <X className="w-3 h-3" />
+            </span>
+          )}
+          <Filter className={`w-3 h-3 ${hasSel ? 'text-indigo-600' : 'text-slate-400'}`} />
+        </span>
+      </button>
+
+      {open && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={popRef}
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: 260, zIndex: 1000 }}
+          className="bg-white border border-slate-300 rounded-lg shadow-xl text-[11px] normal-case tracking-normal font-normal"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="p-2 border-b border-slate-200 space-y-1.5">
+            <div className="relative">
+              <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Search ${label}...`}
+                className="w-full pl-6 pr-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-bold">
+              <button type="button" onClick={selectAllVisible} className="text-indigo-700 hover:text-indigo-900">
+                Select all{query ? ' (shown)' : ''}
+              </button>
+              <span className="text-slate-500">{selected.length} selected</span>
+              <button type="button" onClick={() => onChange([])} className="text-rose-600 hover:text-rose-800">
+                Clear
+              </button>
+            </div>
+          </div>
+          <div className="max-h-64 overflow-y-auto py-1">
+            {visibleOptions.length === 0 ? (
+              <div className="px-3 py-2 text-slate-400">No values</div>
+            ) : (
+              visibleOptions.map((opt) => (
+                <label
+                  key={opt.val}
+                  className="flex items-center gap-2 px-2.5 py-1 hover:bg-indigo-50 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedSet.has(opt.val)}
+                    onChange={() => toggle(opt.val)}
+                    className="w-3.5 h-3.5 accent-indigo-600 flex-shrink-0"
+                  />
+                  <span className="truncate flex-1 text-slate-800" title={opt.val}>{opt.val}</span>
+                  {opt.count > 0 && <span className="text-slate-400 font-mono text-[10px]">{opt.count}</span>}
+                </label>
+              ))
+            )}
+          </div>
+          <div className="p-1.5 border-t border-slate-200 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-bold text-[10px]"
+            >
+              Done
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+});
+MultiSelectHeaderFilter.displayName = 'MultiSelectHeaderFilter';
+
 const ReadOnlyContext = React.createContext<boolean>(false);
 
 // Memoized Cell Component
@@ -702,6 +886,7 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
   serverLimit = 50,
   onServerLimitChange,
   onColumnFiltersChange,
+  onMultiFiltersChange,
   onDateRangeFiltersChange,
   serverUniqueColumnValues,
 }) => {
@@ -752,6 +937,13 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
     storeRemarks: '',
     storeOtherDetails: '',
   });
+
+  // Multi-select Header Filters State (field -> selected values)
+  const [multiFilters, setMultiFilters] = useState<Record<string, string[]>>({});
+
+  // Remember each column's full option list from when that column had no selection,
+  // so picking one value doesn't shrink the list to just that value.
+  const stickyOptionsRef = useRef<Record<string, Array<{ val: string; count: number }>>>({});
 
   // Date Range Filters State
   const [dateRangeFilters, setDateRangeFilters] = useState<Record<string, { from: string; to: string }>>({
@@ -834,6 +1026,16 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
     else setLocalCurrentPage(1);
   }, [columnFilters, onServerPageChange, onColumnFiltersChange]);
 
+  const handleMultiFilterChange = useCallback((field: string, vals: string[]) => {
+    const next = { ...multiFilters };
+    if (vals.length > 0) next[field] = vals;
+    else delete next[field];
+    setMultiFilters(next);
+    if (onMultiFiltersChange) onMultiFiltersChange(next);
+    if (onServerPageChange) onServerPageChange(1);
+    else setLocalCurrentPage(1);
+  }, [multiFilters, onServerPageChange, onMultiFiltersChange]);
+
   const handleDateRangeChange = useCallback((field: string, boundary: 'from' | 'to', val: string) => {
     const next = {
       ...dateRangeFilters,
@@ -875,15 +1077,18 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
     };
     setColumnFilters(emptyFilters);
     setDateRangeFilters(emptyRanges);
+    setMultiFilters({});
+    if (onMultiFiltersChange) onMultiFiltersChange({});
     if (onColumnFiltersChange) onColumnFiltersChange(emptyFilters);
     if (onDateRangeFiltersChange) onDateRangeFiltersChange(emptyRanges);
 
     if (onServerPageChange) onServerPageChange(1);
     else setLocalCurrentPage(1);
-  }, [onServerPageChange, onColumnFiltersChange, onDateRangeFiltersChange]);
+  }, [onServerPageChange, onColumnFiltersChange, onDateRangeFiltersChange, onMultiFiltersChange]);
 
   const activeColumnFilterCount = 
     Object.values(columnFilters).filter((v) => v.trim().length > 0).length +
+    Object.values(multiFilters).filter((v) => v.length > 0).length +
     Object.values(dateRangeFilters).filter((r) => r.from || r.to).length;
 
   // Ultra-robust text matching algorithm (used for client-side fallback)
@@ -894,12 +1099,20 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
 
     const activeFilters = Object.entries(columnFilters).filter(([_, q]) => q.trim().length > 0);
     const activeRanges = Object.entries(dateRangeFilters).filter(([_, r]) => r.from || r.to);
+    const activeMulti = Object.entries(multiFilters).filter(([_, v]) => v.length > 0);
 
-    if (activeFilters.length === 0 && activeRanges.length === 0) {
+    if (activeFilters.length === 0 && activeRanges.length === 0 && activeMulti.length === 0) {
       return deliveries;
     }
 
     return deliveries.filter((item) => {
+      for (let i = 0; i < activeMulti.length; i++) {
+        const [field, vals] = activeMulti[i];
+        const raw = item[field as keyof Delivery];
+        const v = raw ? String(raw).trim() : '';
+        if (!vals.includes(v)) return false;
+      }
+
       for (let i = 0; i < activeFilters.length; i++) {
         const [field, query] = activeFilters[i];
         const valNorm = normalizeText(item[field as keyof Delivery] ? String(item[field as keyof Delivery]) : '');
@@ -934,7 +1147,7 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
 
       return true;
     });
-  }, [deliveries, columnFilters, dateRangeFilters]);
+  }, [deliveries, columnFilters, multiFilters, dateRangeFilters]);
 
   // Recalculate dynamic KPI stats for client-side column filters
   useEffect(() => {
@@ -1069,6 +1282,9 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
       Object.entries(columnFilters).forEach(([k, v]) => {
         if (v && v.trim()) params.append(k, v.trim());
       });
+      Object.entries(multiFilters).forEach(([k, vals]) => {
+        vals.forEach((v) => params.append(`${k}__in`, v));
+      });
 
       if (dateRangeFilters.date?.from) params.append('dateFrom', dateRangeFilters.date.from);
       if (dateRangeFilters.date?.to) params.append('dateTo', dateRangeFilters.date.to);
@@ -1089,7 +1305,7 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
     } finally {
       setIsExportingAll(false);
     }
-  }, [search, statusFilter, transporterFilter, mismatchOnly, columnFilters, dateRangeFilters]);
+  }, [search, statusFilter, transporterFilter, mismatchOnly, columnFilters, multiFilters, dateRangeFilters]);
 
   const handlePageChange = (newPage: number) => {
     if (isServerPaged && onServerPageChange) {
@@ -1148,8 +1364,13 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
     const isDateColumn = fieldKey === 'date' || fieldKey === 'vehicleReachedDate' || fieldKey === 'deliveryDate';
     const filterVal = columnFilters[fieldKey] || '';
     const dateRange = dateRangeFilters[fieldKey] || { from: '', to: '' };
-    const dropdownOptions = (serverUniqueColumnValues && serverUniqueColumnValues[fieldKey]) || uniqueColumnValues[fieldKey] || [];
-    const hasFilter = filterVal.trim().length > 0 || Boolean(dateRange.from || dateRange.to);
+    const liveOptions = (serverUniqueColumnValues && serverUniqueColumnValues[fieldKey]) || uniqueColumnValues[fieldKey] || [];
+    const multiSelected = multiFilters[fieldKey] || [];
+    if (multiSelected.length === 0) stickyOptionsRef.current[fieldKey] = liveOptions;
+    const dropdownOptions = multiSelected.length > 0 && stickyOptionsRef.current[fieldKey]?.length
+      ? stickyOptionsRef.current[fieldKey]
+      : liveOptions;
+    const hasFilter = filterVal.trim().length > 0 || multiSelected.length > 0 || Boolean(dateRange.from || dateRange.to);
     const cleanLabel = label.replace(/\([A-Z]\)\s*/, '');
 
     return (
@@ -1222,42 +1443,20 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
               ) : (
                 /* Non-date Columns: BOTH Categorical Dropdown AND Text Search Input */
                 <div className="space-y-1">
-                  {dropdownOptions.length > 0 && (
-                    <div className="relative">
-                      <select
-                        value={filterVal}
-                        onChange={(e) => handleColumnFilterChange(fieldKey, e.target.value)}
-                        className={`w-full pl-2 pr-6 py-1 text-[11px] font-semibold bg-white border rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 transition truncate ${
-                          hasFilter ? 'border-indigo-500 bg-indigo-50 text-indigo-950 font-bold shadow-2xs' : 'border-slate-300 text-slate-700'
-                        }`}
-                      >
-                        <option value="">All {cleanLabel} ({dropdownOptions.length})</option>
-                        {dropdownOptions.map((opt) => (
-                          <option key={opt.val} value={opt.val}>
-                            {opt.val} ({opt.count})
-                          </option>
-                        ))}
-                      </select>
-                      {hasFilter && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleColumnFilterChange(fieldKey, '');
-                          }}
-                          className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-600 p-0.5"
-                          title="Clear filter"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
+                  {(dropdownOptions.length > 0 || multiSelected.length > 0) && (
+                    <MultiSelectHeaderFilter
+                      label={cleanLabel}
+                      options={dropdownOptions}
+                      selected={multiSelected}
+                      onChange={(vals) => handleMultiFilterChange(fieldKey, vals)}
+                    />
                   )}
 
                   {/* Debounced Fast Text Filter Input */}
                   <DebouncedHeaderInput
                     placeholder={`Search ${cleanLabel}...`}
                     value={filterVal}
-                    hasFilter={hasFilter}
+                    hasFilter={filterVal.trim().length > 0}
                     onChange={(val) => handleColumnFilterChange(fieldKey, val)}
                   />
                 </div>

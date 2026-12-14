@@ -118,12 +118,25 @@ export async function GET(req: NextRequest) {
     const storeRemarks = searchParams.get('storeRemarks');
     const storeOtherDetails = searchParams.get('storeOtherDetails');
 
+    // Multi-select header filters: repeated `<field>__in` params, exact (trimmed) match on any selected value
+    const MULTI_FILTER_FIELDS = [
+      'diNo', 'invoiceNo', 'buyerName', 'transporterName', 'truckNumber', 'driverContactNo',
+      'lrNo', 'freightOrder', 'toPlaceName', 'address', 'itemName', 'drumQty', 'deliveryStatus',
+      'remarks', 'deliveryRemarks', 'storeRemarks', 'storeOtherDetails',
+    ];
+    const multiFilters: Array<[string, Set<string>]> = [];
+    MULTI_FILTER_FIELDS.forEach((field) => {
+      const vals = searchParams.getAll(`${field}__in`).map((v) => v.trim()).filter(Boolean);
+      if (vals.length > 0) multiFilters.push([field, new Set(vals)]);
+    });
+
     const hasAnyFilter = Boolean(
       search || status || transporter || mismatchOnly ||
       dateFrom || dateTo || vehicleReachedFrom || vehicleReachedTo || deliveryFrom || deliveryTo ||
       diNo || invoiceNo || buyerName || transporterNameCol || truckNumber || driverContactNo ||
       lrNo || freightOrder || toPlaceName || address || itemName || drumQty || deliveryStatusCol ||
-      remarks || deliveryRemarks || storeRemarks || storeOtherDetails
+      remarks || deliveryRemarks || storeRemarks || storeOtherDetails ||
+      multiFilters.length > 0
     );
 
     const cached = getDeliveryCache();
@@ -209,6 +222,13 @@ export async function GET(req: NextRequest) {
       where: baseWhereClause,
       orderBy: { updatedAt: 'desc' },
     });
+
+    // Apply multi-select header filters in memory (trimmed exact match, same as dropdown values)
+    if (multiFilters.length > 0) {
+      baseDeliveries = baseDeliveries.filter((item: any) =>
+        multiFilters.every(([field, allowed]) => allowed.has(item[field] ? String(item[field]).trim() : ''))
+      );
+    }
 
     // Apply Date Range Filtering in memory
     if (dateFrom || dateTo || vehicleReachedFrom || vehicleReachedTo || deliveryFrom || deliveryTo) {

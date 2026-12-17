@@ -1470,10 +1470,10 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
 
   return (
     <ReadOnlyContext.Provider value={activeUser?.role === 'VIEWER'}>
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden lg:flex-1 lg:min-h-[400px] lg:flex lg:flex-col">
       
       {/* Controls Bar: Search, Column Filter Toggles & Filters */}
-      <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         
         {/* Global Search */}
         <div className="relative flex-1 min-w-[240px]">
@@ -1666,8 +1666,8 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
 
       </div>
 
-      {/* Main Table Grid with Responsive Dynamic Full Viewport PC Height */}
-      <div className="overflow-x-auto max-h-[calc(100vh-270px)] min-h-[550px]">
+      {/* Table grid: takes whatever height is left on desktop, capped to the viewport on small screens */}
+      <div className="overflow-auto max-h-[65vh] lg:max-h-none lg:flex-1 lg:min-h-0">
         <table className="w-full text-left border-collapse text-xs">
           
           <thead className="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200">
@@ -1759,7 +1759,7 @@ export const DeliveryTable: React.FC<DeliveryTableProps> = ({
       </div>
 
       {/* Pagination Controls displaying true 15,900+ totals */}
-      <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap justify-between items-center gap-3">
+      <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap justify-between items-center gap-3">
         
         <div>
           Showing <strong>{displayTotal === 0 ? 0 : startIndex}</strong> - <strong>{endIndex}</strong> of <strong className="text-slate-900 font-extrabold">{displayTotal.toLocaleString()}</strong> total records

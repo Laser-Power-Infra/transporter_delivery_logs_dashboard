@@ -114,7 +114,7 @@ export const MetricsOverview: React.FC<MetricsProps> = ({
   }
 
   return (
-    <div className="flex overflow-x-auto gap-3 pb-2 scrollbar-thin">
+    <div className="flex shrink-0 overflow-x-auto gap-3 pb-2 scrollbar-thin">
       {dynamicCards.map((card) => {
         const Icon = card.icon;
         const isSelected = activeStatusFilter === card.id;
@@ -123,7 +123,7 @@ export const MetricsOverview: React.FC<MetricsProps> = ({
           <button
             key={card.title}
             onClick={() => onFilterStatus(card.id)}
-            className={`min-w-[160px] flex-1 p-3.5 rounded-xl border text-left transition-all shadow-sm flex flex-col justify-between cursor-pointer ${
+            className={`min-w-[160px] flex-1 px-3.5 py-2 rounded-xl border text-left transition-all shadow-sm flex flex-col justify-between cursor-pointer ${
               isSelected
                 ? card.activeBg
                 : 'bg-white hover:border-slate-300'
@@ -137,7 +137,7 @@ export const MetricsOverview: React.FC<MetricsProps> = ({
                 <Icon className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-2">
+            <div className="mt-0.5">
               {loading ? (
                 <div className="h-6 w-16 bg-slate-200/80 rounded animate-pulse" />
               ) : (

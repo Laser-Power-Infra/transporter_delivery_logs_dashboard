@@ -217,7 +217,7 @@ export function Dashboard({ initialUser }: DashboardProps) {
   }, [activeUser, fetchDeliveries]);
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 font-sans antialiased">
+    <div className="min-h-screen lg:h-screen lg:flex lg:flex-col lg:overflow-hidden bg-slate-100 text-slate-900 font-sans antialiased">
       
       {/* Fixed Top Navigation Bar */}
       <Navbar
@@ -233,8 +233,9 @@ export function Dashboard({ initialUser }: DashboardProps) {
         isSyncing={isAutoSyncing}
       />
 
-      {/* Main Content Viewport - Full Screen PC Desktop Width */}
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+      {/* Desktop: fills the screen below the navbar so only the table scrolls (no second page scrollbar).
+          main itself scrolls only when the window is too short for the table's minimum height. */}
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-3 space-y-2 lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:overflow-y-auto">
         
         {/* Dynamic Metric Summary KPI Cards */}
         <MetricsOverview
